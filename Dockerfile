@@ -1,15 +1,11 @@
 #####################################
 # Build the app to a static website #
 #####################################
-# Modifier --platform=$BUILDPLATFORM limits the platform to "BUILDPLATFORM" during buildx multi-platform builds
-# This is because npm "chromedriver" package is not compatiable with all platforms
-# For more info see: https://docs.docker.com/build/building/multi-platform/#cross-compilation
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:2bdb65ed1dab192432bc31c95f94155ca5ad7fc1392fb7eb7526ab682fa5bf14 AS builder
+FROM --platform=$BUILDPLATFORM mirror.gcr.io/library/node:22-alpine AS builder
 
 WORKDIR /app
 
-COPY package.json .
-COPY package-lock.json .
+COPY package.json package-lock.json ./
 
 # Install dependencies
 # --ignore-scripts prevents postinstall script (which runs grunt) as it depends on files other than package.json
@@ -22,13 +18,15 @@ COPY . .
 RUN npm run postinstall
 
 # Build the app
-RUN npm run build
+RUN NODE_OPTIONS="--max-old-space-size=8192" npm run build
 
 #########################################
 # Package static build files into nginx #
 #########################################
-FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:df0e9edf92b8436ff797fe5a2cbfc66be1df775c113d322ccadf5c7f3100eda8 AS cyberchef
+FROM mirror.gcr.io/library/nginx:alpine AS cyberchef
 
-LABEL maintainer="GCHQ <oss@gchq.gov.uk>"
-
+# Copy the build output to the nginx html directory
 COPY --from=builder /app/build/prod /usr/share/nginx/html/
+
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
